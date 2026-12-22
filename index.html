@@ -1,0 +1,95 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>محول الإحداثيات</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="الإحداثيات">
+<meta name="theme-color" content="#0b7a63">
+<style>
+/* layout: single column, capture first, results below */
+:root{--bg:#eef2f1;--card:#fff;--fg:#14231f;--mut:#5b6b66;--line:#ccd8d4;--acc:#0b7a63;--on:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1715;--card:#18231f;--fg:#e6efec;--mut:#9aada7;--line:#2e403a;--acc:#4cc6a8;--on:#06201a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1715;--card:#18231f;--fg:#e6efec;--mut:#9aada7;--line:#2e403a;--acc:#4cc6a8;--on:#06201a;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;font-size:16px;line-height:1.6;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px}
+main{max-width:520px;margin:auto;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:1.6rem}p{margin:0;color:var(--mut)}
+button,.btn{font:inherit;border:1px solid var(--acc);border-radius:10px;padding:10px 14px;background:transparent;color:var(--acc);cursor:pointer;text-align:center;text-decoration:none}
+.pri{background:var(--acc);color:var(--on)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+label:focus-within{outline:2px solid var(--fg)}
+textarea{font:inherit;width:100%;box-sizing:border-box;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;direction:ltr}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.co{direction:ltr;text-align:left;font:600 1.15rem ui-monospace,monospace;font-variant-numeric:tabular-nums;user-select:all;overflow-wrap:anywhere}
+.src{direction:ltr;text-align:left;font-size:.8rem;color:var(--mut);overflow-wrap:anywhere}
+img{max-height:220px;border-radius:10px;align-self:center}
+#out{display:flex;flex-direction:column;gap:10px}
+</style>
+<style>body{margin:0;padding-top:max(24px,env(safe-area-inset-top))}[hidden]{display:none!important}img{max-width:100%}</style></head><body>
+<main dir="rtl" lang="ar">
+<h1>محول الإحداثيات</h1>
+<p>صوّر الإحداثيات أو ارفع صورتها لتحصل على Lat و Lon بالصيغة العشرية (<bdi dir="ltr">33.xxxxxx, 44.xxxxxx</bdi>).</p>
+<div class="row" id="pick">
+<label class="btn pri">تصوير<input type="file" id="cam" accept="image/*" capture="environment"></label>
+<label class="btn">رفع صورة<input type="file" id="up" accept="image/*"></label>
+</div>
+<img id="prev" alt="الصورة المختارة" hidden>
+<p id="msg" role="status"></p>
+<textarea id="txt" rows="3" aria-label="الإحداثيات كنص" placeholder="أو اكتب هنا: 33°18'45&quot;N 44°21'30&quot;E"></textarea>
+<button id="go">تحويل النص</button>
+<div id="out"></div>
+<button id="all" hidden>نسخ الكل</button>
+<p>يقرأ النص الصيغ العشرية، والدرجات والدقائق والثواني، و UTM (المنطقة 38 إذا لم تُذكر). طابق النتيجة مع الصورة قبل الاعتماد عليها.</p>
+</main>
+<script src="tesseract.min.js"></script><script>
+function norm(s){return s.replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/٫/g,'.').replace(/[’‘′]/g,"'").replace(/[”“″]|''/g,'"').replace(/º|˚/g,'°')}
+function utm(z,E,N,south){const a=6378137,e2=0.00669437999014,k=0.9996,ep=e2/(1-e2),x=E-500000,y=south?N-1e7:N,
+mu=y/k/(a*(1-e2/4-3*e2**2/64-5*e2**3/256)),e1=(1-Math.sqrt(1-e2))/(1+Math.sqrt(1-e2)),
+p=mu+(3*e1/2-27*e1**3/32)*Math.sin(2*mu)+(21*e1**2/16-55*e1**4/32)*Math.sin(4*mu)+(151*e1**3/96)*Math.sin(6*mu),
+s=Math.sin(p),c=Math.cos(p),t=Math.tan(p)**2,C=ep*c*c,Nn=a/Math.sqrt(1-e2*s*s),R=a*(1-e2)/(1-e2*s*s)**1.5,D=x/(Nn*k),
+lat=p-(Nn*Math.tan(p)/R)*(D*D/2-(5+3*t+10*C-4*C*C-9*ep)*D**4/24+(61+90*t+298*C+45*t*t-252*ep-3*C*C)*D**6/720),
+lon=(D-(1+2*t+C)*D**3/6+(5-2*C+28*t-3*C*C+8*ep+24*t*t)*D**5/120)/c;
+return [lat*180/Math.PI,z*6-183+lon*180/Math.PI]}
+function parse(raw){const s=norm(raw).toUpperCase(),out=[];
+const U=/(?:\b([1-5]?\d|60)\s*([C-HJ-NP-X])?\s+)?(?<![\d.])(\d{6}(?:\.\d+)?)\s*(?:M?\s*E\b)?[\s,;\/]+(?:N\s*)?(\d{7}(?:\.\d+)?)/g;
+for(const m of s.matchAll(U))out.push({p:utm(+(m[1]||38),+m[3],+m[4],false),src:m[0]});
+if(out.length)return out;
+const parts=[];
+ const t=s.replace(/(°\s*\d{1,2}\.\d+)\s*["°]/g,"$1'");
+if(s.includes('°')){const lead=/^[^\d]*[NSEW]\s*\d/.test(s);
+ const re=lead?/([NSEW])\s*(-?\d{1,3}(?:\.\d+)?)\s*°\s*(?:(\d{1,2}(?:\.\d+)?)\s*')?\s*(?:(\d{1,2}(?:\.\d+)?)\s*")?/g
+ :/(-?\d{1,3}(?:\.\d+)?)\s*°\s*(?:(\d{1,2}(?:\.\d+)?)\s*')?\s*(?:(\d{1,2}(?:\.\d+)?)\s*")?\s*([NSEW])?/g;
+ for(const m of t.matchAll(re)){if(!lead&&/^\s*[\d.]+(?![\d.]|\s*°)/.test(t.slice(m.index+m[0].length)))return [];const g=m.slice(1),h=lead?g.shift():g.pop(),[d,mi=0,se=0]=g;
+  if(+mi>=60||+se>=60)return [];
+  let v=Math.abs(+d)+mi/60+se/3600;if(d[0]=='-'||h=='S'||h=='W')v=-v;parts.push({v,h,src:m[0].trim()})}}
+else for(const m of s.matchAll(/([NSEW]\s*)?(-?\d{1,3}\.\d+)(\s*[NSEW](?![A-Z]))?/g)){const h=(m[1]||m[3]||'').trim();let v=+m[2];if(h=='S'||h=='W')v=-Math.abs(v);parts.push({v,h,src:m[0].trim()})}
+for(let i=0;i+1<parts.length;i+=2){let a=parts[i],b=parts[i+1],note='';
+ if(/[EW]/.test(a.h||'')||/[NS]/.test(b.h||''))[a,b]=[b,a];
+ else if(!a.h&&!b.h&&a.v>38.5&&a.v<49&&b.v>28&&b.v<38.5){[a,b]=[b,a];note='بُدّل الترتيب: الأول كان خط الطول'}
+ if(Math.abs(a.v)<=90&&Math.abs(b.v)<=180)out.push({p:[a.v,b.v],src:a.src+'  '+b.src,note})}
+return out}
+if(typeof document!='undefined'){
+const $=i=>document.getElementById(i);let found=[];
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+function copy(t,b,node){navigator.clipboard.writeText(t).then(()=>b.textContent='تم النسخ').catch(()=>{if(node)getSelection().selectAllChildren(node);b.textContent='حدد النص وانسخه'})}
+const fmt=r=>r.p[0].toFixed(6)+', '+r.p[1].toFixed(6);
+function show(list){found=list;$('out').replaceChildren(...list.map(r=>{const c=el('div','card'),co=el('div','co',fmt(r)),row=el('div','row'),b=el('button','','نسخ'),a=el('a','btn','خرائط Google');
+ if(r.label)c.append(el('strong','',r.label));
+ b.onclick=()=>copy(fmt(r),b,co);a.href='https://www.google.com/maps?q='+fmt(r).replace(' ','');a.target='_blank';a.rel='noopener';row.append(b,a);
+ c.append(co,el('div','src',r.src));if(r.note)c.append(el('p','',r.note));c.append(row);return c}));
+ $('all').hidden=list.length<2;$('all').textContent='نسخ الكل'}
+$('all').onclick=()=>copy(found.map(r=>(r.label?r.label+'\t':'')+fmt(r)).join('\n'),$('all'),$('out'));
+$('go').onclick=()=>{const r=parse($('txt').value);show(r);$('msg').textContent=r.length?'':'لم أتعرف على إحداثيات. اكتب خط العرض ثم خط الطول.'};
+let worker;
+async function getWorker(){if(!worker){const base=new URL('./',location.href).href;
+ worker=Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base.slice(0,-1),workerBlobURL:false}).catch(e=>{worker=null;throw e})}return worker}
+async function read(file){if(!file)return;show([]);$('txt').value='';
+ $('prev').src=URL.createObjectURL(file);$('prev').hidden=false;$('msg').textContent='جارٍ قراءة الصورة…';
+ try{const bm=await createImageBitmap(file),long=Math.max(bm.width,bm.height),k=Math.min(2000/long,Math.max(1,1600/long)),cv=el('canvas');
+  cv.width=bm.width*k;cv.height=bm.height*k;const g=cv.getContext('2d');g.filter='grayscale(1) contrast(1.3)';g.drawImage(bm,0,0,cv.width,cv.height);
+  const text=(await(await getWorker()).recognize(cv)).data.text.trim();$('txt').value=text;
+  const list=parse(text);show(list);
+  $('msg').textContent=list.length?'قُرئ '+list.length+' من الصورة. طابق الأرقام مع الصورة.':'لم أتعرف على إحداثيات. صحح النص في المربع ثم اضغط تحويل، أو صوّر أقرب.';
+ }catch(e){$('msg').textContent='تعذرت قراءة الصورة. في أول استخدام تأكد من وجود إنترنت ثم حاول ثانية.'}}
+for(const i of['cam','up'])$(i).onchange=e=>{read(e.target.files[0]);e.target.value=''}}
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script></body></html>
